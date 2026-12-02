@@ -6,6 +6,28 @@ All notable changes to Binnacle are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-02
+
+### Security
+
+- Go 1.27.4 and patched `golang.org/x/crypto` (v0.59.0) and OpenTelemetry
+  (v1.47.0): fixes 13 standard-library vulnerabilities reachable from
+  Binnacle's HTTP server and clients, and the x/crypto and OpenTelemetry
+  advisories reported by govulncheck.
+- The image now runs on a distroless Debian 13 base (ADR 029) instead of
+  Debian 12 slim. Trivy reports no high or critical findings against it, down
+  from 2 critical and 44 high, and the image is 47 MB instead of 150 MB.
+- The bundled Docker socket proxy moves to `wollomatic/socket-proxy` 1.14.0,
+  which hardens bind-mount restrictions and label handling.
+- Web build tooling: `cross-spawn` 7.1.2 and `minimatch` 11.0.10.
+
+### Changed
+
+- The container has no shell. `docker exec <container> binnacle …` commands,
+  such as `reset-password`, work as before; `docker exec <container> sh` does
+  not. The process still runs as the `binnacle` user (UID/GID 999), so
+  existing data volumes and Compose files need no change.
+
 ### Added
 
 - Domain sweep (ADR 028): a list of the operator's public domains, independent
