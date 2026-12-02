@@ -13,7 +13,7 @@ if ! [ -x "$GOVULNCHECK" ]; then
 	GOVULNCHECK="$(go env GOPATH)/bin/govulncheck"
 fi
 
-ignored_osvs=$(grep -v '^#' "$IGNORE_FILE" | grep -v '^$' | sort -u | jq -R . | jq -s .)
+ignored_osvs=$({ grep -v -e '^#' -e '^$' "$IGNORE_FILE" || true; } | sort -u | jq -R . | jq -s .)
 
 mapfile -t unignored < <(
 	"$GOVULNCHECK" -format json ./... \

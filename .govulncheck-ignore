@@ -1,6 +1,2 @@
 # Accepted govulncheck findings.
 # Each line is an OSV ID that is documented here as not exploitable in Binnacle.
-
-# golang.org/x/crypto/openpgp is unmaintained and unsafe by design.
-# Binnacle does not use the openpgp package.
-GO-2026-5932
