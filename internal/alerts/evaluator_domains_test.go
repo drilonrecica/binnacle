@@ -186,3 +186,70 @@ func TestDomainDefaultRules(t *testing.T) {
 		t.Fatalf("certificate rule thresholds=%+v", cert)
 	}
 }
+
+// A firing alert whose observed value does not change is not rewritten on
+// every tick: domain values (certificate days, a missing record) hold for
+// hours, and one write per firing domain alert per tick broke the release
+// gate's write-rate target. The row still follows a changed value at once
+// and refreshes last_observed_at at least every five minutes.
+func TestFiringAlertSkipsUnchangedObservationWrites(t *testing.T) {
+	ctx := context.Background()
+	store, repo := healthStore(t)
+	engine := metrics.NewEngine(4)
+	now := time.Date(2026, 11, 25, 12, 0, 0, 0, time.UTC)
+	evaluator := alerts.NewEvaluator(repo, engine)
+	evaluator.Now = func() time.Time { return now }
+	tick := func() {
+		t.Helper()
+		if err := evaluator.Evaluate(ctx); err != nil {
+			t.Fatal(err)
+		}
+		now = now.Add(10 * time.Second)
+	}
+	observation := func() (int64, float64) {
+		t.Helper()
+		var last int64
+		var value float64
+		if err := store.DB().QueryRow(`SELECT last_observed_at,observed_value FROM alerts WHERE family=? AND status='firing'`, alerts.FamilyDomainCertExpiring).Scan(&last, &value); err != nil {
+			t.Fatal(err)
+		}
+		return last, value
+	}
+
+	five := 5
+	seedDomain(t, store, "example.com", domainState{status: 200, certDays: &five, nsPresent: true, resolves: true, spf: "v=spf1 -all", dmarc: "reject", hsts: true, csp: true}, now)
+	tick()
+	tick()
+	if got := phaseOf(t, store, alerts.FamilyDomainCertExpiring, "example.com"); got != "firing" {
+		t.Fatalf("certificate phase=%s want firing", got)
+	}
+	firedAt, _ := observation()
+
+	before := storage.WriteTransactions()
+	for range 6 {
+		tick()
+	}
+	if writes := storage.WriteTransactions() - before; writes != 0 {
+		t.Fatalf("an unchanged firing alert wrote %d transactions in six ticks", writes)
+	}
+	if last, _ := observation(); last != firedAt {
+		t.Fatalf("last_observed_at moved from %d to %d without a new value", firedAt, last)
+	}
+
+	// A new value is written on the next tick.
+	four := 4
+	seedDomain(t, store, "example.com", domainState{status: 200, certDays: &four, nsPresent: true, resolves: true, spf: "v=spf1 -all", dmarc: "reject", hsts: true, csp: true}, now)
+	changedAt := now.Unix()
+	tick()
+	if last, value := observation(); value != 4 || last != changedAt {
+		t.Fatalf("changed value: observed=%v last=%d want 4 at %d", value, last, changedAt)
+	}
+
+	// An unchanged value is still refreshed once five minutes have passed.
+	now = now.Add(5 * time.Minute)
+	refreshedAt := now.Unix()
+	tick()
+	if last, _ := observation(); last != refreshedAt {
+		t.Fatalf("last_observed_at=%d want refresh at %d", last, refreshedAt)
+	}
+}

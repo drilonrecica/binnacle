@@ -557,7 +557,7 @@ func (e *Evaluator) evaluate(ctx context.Context, rule Rule, targetType, target 
 		// reads last_evaluated_at or observed_value back; a firing alert's
 		// latest value is kept on its alerts row below.
 		if state.Phase == Firing || state.Phase == Recovering {
-			if _, err = tx.ExecContext(ctx, `UPDATE alerts SET last_observed_at=?,observed_value=? WHERE dedup_key=? AND status='firing'`, now.Unix(), value, key); err != nil {
+			if err = touchFiring(ctx, tx, key, value, now); err != nil {
 				return err
 			}
 		}
@@ -604,12 +604,30 @@ func (e *Evaluator) evaluate(ctx context.Context, rule Rule, targetType, target 
 			}
 		}
 	} else if state.Phase == Firing || state.Phase == Recovering {
-		_, err = tx.ExecContext(ctx, `UPDATE alerts SET last_observed_at=?,observed_value=? WHERE dedup_key=? AND status='firing'`, now.Unix(), value, key)
+		err = touchFiring(ctx, tx, key, value, now)
 	}
 	if err != nil {
 		return err
 	}
 	return tx.Commit()
+}
+
+// observedRefresh is the longest a firing alert's last_observed_at may lag
+// while its observed value does not change.
+const observedRefresh = 5 * time.Minute
+
+// touchFiring records the latest observation on a firing alert. The row is
+// rewritten when the value changed or observedRefresh has passed, not on every
+// tick: a domain alert's value (certificate days, a missing record) holds for
+// hours, and a write per firing alert per tick missed the write-rate target
+// (STO-4). The UI shows the value; last_observed_at only bounds its age.
+func touchFiring(ctx context.Context, tx *sql.Tx, key string, value float64, now time.Time) error {
+	var observed any = value
+	if math.IsNaN(value) || math.IsInf(value, 0) {
+		observed = nil
+	}
+	_, err := tx.ExecContext(ctx, `UPDATE alerts SET last_observed_at=?,observed_value=? WHERE dedup_key=? AND status='firing' AND (observed_value IS NOT ? OR last_observed_at<=?)`, now.Unix(), observed, key, observed, now.Add(-observedRefresh).Unix())
+	return err
 }
 
 // stateChanged reports whether an evaluation must write the state row: the
