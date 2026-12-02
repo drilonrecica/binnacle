@@ -6,7 +6,10 @@ All notable changes to Binnacle are documented here. The format follows
 
 ## [Unreleased]
 
-## [1.3.0] - 2026-12-02
+## [1.3.1] - 2026-12-03
+
+1.3.0 was tagged but never published: its release gate failed on the
+write-rate benchmark (see Fixed below). 1.3.1 contains everything listed here.
 
 ### Security
 
@@ -47,6 +50,11 @@ All notable changes to Binnacle are documented here. The format follows
 
 ### Fixed
 
+- A firing alert rewrote its row on every 10-second evaluation even when the
+  observed value had not changed. With the domain alert families, whose values
+  hold for hours, this raised the write rate to 1.4 transactions per second
+  (target 1.0). The row is now rewritten only when the value changes, and at
+  least every five minutes to keep `lastObservedAt` current.
 - Alert resolution failed on every tick with a duplicate `events.id`, because
   the `alert_triggered` and `alert_resolved` events of one alert shared an id;
   a firing alert never resolved.
