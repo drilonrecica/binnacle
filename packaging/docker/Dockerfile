@@ -3,15 +3,15 @@
 # Multi-stage build for the Binnacle monitoring service.
 # Supports linux/amd64 and linux/arm64 via buildx.
 
-FROM node:24-trixie@sha256:2d5b3bbabeb66d5e7085875cd770003ce5f8cb1fec00843ed6f48546a22cdc85 AS web
+FROM node:26-trixie@sha256:6d0ae40489ede3f88e546051a5cfb39e4f84390909f8966590da1956b37ad65c AS web
 WORKDIR /src
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY web/package.json web/package.json
-RUN corepack enable && pnpm --dir web install --frozen-lockfile
+RUN npm i -g pnpm@11.12.0 && pnpm --dir web install --frozen-lockfile
 COPY web/ web/
 RUN pnpm --dir web build
 
-FROM golang:1.27-trixie@sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28 AS build
+FROM golang:1.27.4-trixie@sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28 AS build
 ARG VERSION=dev
 WORKDIR /src
 RUN apt-get update \

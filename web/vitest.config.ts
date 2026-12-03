@@ -12,6 +12,9 @@ export default mergeConfig(
     plugins: [svelteTesting()],
     test: {
       environment: 'node',
+      // Node 25+ exposes its own experimental localStorage global, which
+      // shadows jsdom's; turn it off in the test workers.
+      execArgv: ['--no-experimental-webstorage'],
       include: ['src/**/*.test.ts', 'scripts/**/*.test.mjs'],
     },
   }),
